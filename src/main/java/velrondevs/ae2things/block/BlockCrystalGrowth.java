@@ -1,0 +1,59 @@
+package velrondevs.ae2things.block;
+
+import velrondevs.ae2things.AE2Things;
+import velrondevs.ae2things.block.entity.BECrystalGrowth;
+import velrondevs.ae2things.gui.crystalGrowth.CrystalGrowthMenu;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import net.minecraft.world.phys.BlockHitResult;
+
+import appeng.block.AEBaseEntityBlock;
+import appeng.menu.MenuOpener;
+import appeng.menu.locator.MenuLocators;
+
+public class BlockCrystalGrowth extends AEBaseEntityBlock<BECrystalGrowth> {
+
+    public static final BooleanProperty WORKING = BooleanProperty.create("working");
+
+    public BlockCrystalGrowth(Properties settings) {
+        super(settings);
+        this.registerDefaultState(this.defaultBlockState().setValue(WORKING, false));
+    }
+
+    @Override
+    protected BlockState updateBlockStateFromBlockEntity(BlockState currentState, BECrystalGrowth be) {
+        return currentState.setValue(WORKING, be.isWorking());
+    }
+
+    @Override
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        super.createBlockStateDefinition(builder);
+        builder.add(WORKING);
+    }
+
+    @Override
+    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+        return AE2Things.CRYSTAL_GROWTH_BE.get().create(pos, state);
+    }
+
+    @Override
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player,
+            BlockHitResult hitResult) {
+        if (level.getBlockEntity(pos) instanceof BECrystalGrowth be) {
+            if (!level.isClientSide()) {
+                MenuOpener.open(CrystalGrowthMenu.CRYSTAL_GROWTH_SHT, player, MenuLocators.forBlockEntity(be));
+            }
+            return InteractionResult.SUCCESS;
+        }
+
+        return super.useWithoutItem(state, level, pos, player, hitResult);
+    }
+}

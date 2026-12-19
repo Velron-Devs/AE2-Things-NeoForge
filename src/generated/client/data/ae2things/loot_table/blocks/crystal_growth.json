@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      },
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "ae2things:crystal_growth"
+        }
+      ],
+      "rolls": 1
+    }
+  ],
+  "random_sequence": "ae2things:blocks/crystal_growth"
+}
