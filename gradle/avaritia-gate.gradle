@@ -1,0 +1,137 @@
+// Puts every generated recipe, research entry and loot table that needs Re:Avaritia behind a mod_loaded condition.
+// Runs after runData. Variant rule: same as config/AvaritiaContent.java
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+
+tasks.register('gateAvaritia') {
+    def root = file('src/generated/resources')
+    doLast {
+        def ns = 'thaumaturgetechcompats'
+        def variantPath = { String p -> p != 'magical_infinity_drill' && p =~ /(^|_)(matrix|neutronium|neutron|infinity|blaze_cube|cosmic_meatballs|ultimate_stew|akashic_record|extremely_primordial_pearl|environmental_charger|planetary_endest_pearl|star_crucifix)(_|$)/ }
+        def substitutes = [
+                'avaritia:crystal_matrix_ingot': 'thaumaturge:ingot_thaumium',
+                'avaritia:neutron_ingot'       : 'thaumaturge:ingot_void',
+                'avaritia:neutron_nugget'      : 'thaumaturge:nugget_void',
+                'avaritia:infinity_ingot'      : 'thaumaturge:primordial_pearl',
+                'avaritia:blaze_cube'          : 'thaumaturge:alumentum']
+        def loaded = [type: 'neoforge:mod_loaded', modid: 'avaritia']
+        def strings
+        strings = { node ->
+            node instanceof Map ? node.findAll { k, v -> k != 'neoforge:conditions' }.values().collectMany { strings(it) } :
+                    node instanceof List ? node.collectMany { strings(it) } :
+                            node instanceof CharSequence ? [node.toString()] : []
+        }
+        def needs = { String s ->
+            def id = s.startsWith('#') ? s.substring(1) : s
+            id.startsWith('avaritia:') || (id.startsWith(ns + ':') && variantPath(id.substring(id.lastIndexOf(':') + 1).tokenize('/').last()))
+        }
+        def isGated = { Map json -> (json['neoforge:conditions'] ?: []).any { it.type == 'neoforge:mod_loaded' && it.modid == 'avaritia' } }
+        def write = { File f, Map json -> f.setText(JsonOutput.prettyPrint(JsonOutput.toJson(json)).replaceAll(/(?m)^ +/) { String indent -> ' ' * indent.length().intdiv(2) }, 'UTF-8') }
+        def gate = { File f, Map json, Map condition ->
+            def out = new LinkedHashMap()
+            out['neoforge:conditions'] = [condition] + (json['neoforge:conditions'] ?: [])
+            json.each { k, v -> if (k != 'neoforge:conditions') out[k] = v }
+            write(f, out)
+        }
+        def data = new File(root, "data/${ns}")
+        def outputs = { Map json -> ([json.result, json.output] + (json.results ?: [])).findAll { it instanceof Map && it.id }.collect { it.id as String } }
+
+        def blocked = [] as Set
+        def craftable = [] as Set
+        fileTree(new File(data, 'recipe')).matching { include '**/*.json' }.files.sort().each { File f ->
+            if (f.name.endsWith('_no_avaritia.json')) return
+            def json = new JsonSlurper().parse(f, 'UTF-8')
+            def made = outputs(json)
+            def used = strings(json)
+            def own = made.findAll { it.startsWith(ns + ':') }
+            if (!isGated(json) && !used.any(needs)) {
+                craftable.addAll(own)
+                return
+            }
+            def variant = used.any { it.startsWith(ns + ':') && needs(it) } || variantPath(f.name - '.json')
+            def external = used.findAll { it.startsWith('avaritia:') && !made.contains(it) }
+            if (new File(f.parentFile, (f.name - '.json') + '_no_avaritia.json').exists() && isGated(json)) {
+                craftable.addAll(own)
+            } else if (!variant && !isGated(json) && external && external.every { substitutes.containsKey(it) }) {
+                def text = f.getText('UTF-8')
+                substitutes.each { from, to -> text = text.replace('"' + from + '"', '"' + to + '"') }
+                def copy = new JsonSlurper().parseText(text)
+                gate(new File(f.parentFile, (f.name - '.json') + '_no_avaritia.json'), copy, [type: 'neoforge:not', value: loaded])
+                craftable.addAll(own)
+            } else {
+                blocked.addAll(own)
+            }
+            if (!isGated(json)) gate(f, json, loaded)
+        }
+
+        def entryDir = new File(data, 'thaumaturge/research_entry')
+        def entries = [:]
+        fileTree(entryDir).matching { include '**/*.json' }.files.sort().each { File f ->
+            entries[ns + ':' + entryDir.toPath().relativize(f.toPath()).toString().replace('\\', '/') - '.json'] = [f, new JsonSlurper().parse(f, 'UTF-8')]
+        }
+        def hidden = entries.findAll { id, e ->
+            isGated(e[1]) || variantPath(id.substring(ns.length() + 1).tokenize('/').last()) || (e[1].icons ?: []).any { needs(it as String) }
+        }.keySet().toList() as LinkedHashSet
+        def grew = true
+        while (grew) {
+            def more = entries.findAll { id, e ->
+                !hidden.contains(id) && (e[1].parents ?: []).any { hidden.contains((it as String).tokenize('@')[0].replaceFirst('^~', '')) }
+            }.keySet()
+            grew = !more.isEmpty()
+            hidden.addAll(more)
+        }
+        hidden.each { id -> if (!isGated(entries[id][1])) gate(entries[id][0], entries[id][1], loaded) }
+
+        fileTree(new File(data, 'loot_table/blocks')).matching { include '*.json' }.files.each { File f ->
+            def json = new JsonSlurper().parse(f, 'UTF-8')
+            if (f.name =~ /_neutron_(collector|compressor)\.json$/ && !isGated(json)) gate(f, json, loaded)
+        }
+
+        // Tag entries of blocks that are not registered without Re:Avaritia become optional
+        fileTree(new File(root, 'data')).matching { include '*/tags/**/*.json' }.files.each { File f ->
+            def json = new JsonSlurper().parse(f, 'UTF-8')
+            def changed = false
+            json.values = json.values.collect {
+                if (it instanceof CharSequence && (it.toString().contains('avaritia:') || it =~ /_neutron_(collector|compressor)$/)) {
+                    changed = true
+                    return [id: it.toString(), required: false]
+                }
+                it
+            }
+            if (changed) write(f, json)
+        }
+
+        // Data map entries of items that do not exist without Re:Avaritia
+        fileTree(root).matching { include 'data/*/data_maps/**/*.json', 'resourcepacks/*/data/*/data_maps/**/*.json' }.files.each { File f ->
+            def json = new JsonSlurper().parse(f, 'UTF-8')
+            def changed = false
+            json.values = json.values.collectEntries { k, v ->
+                def conditional = v instanceof Map && v.containsKey('neoforge:conditions')
+                if (!(k ==~ /#?avaritia:.*/ || k ==~ /thaumaturgetechcompats:.*_neutron_(collector|compressor)/) || (conditional && isGated(v))) return [(k): v]
+                changed = true
+                [(k): conditional ? v + ['neoforge:conditions': [loaded] + v['neoforge:conditions']] : ['neoforge:conditions': [loaded], value: v]]
+            }
+            if (changed) write(f, json)
+        }
+
+        entries.each { id, e ->
+            def changed = false
+            (e[1].stages ?: []).each { stage ->
+                def extra = (stage.recipes ?: []).findAll { r ->
+                    new File(data, "recipe/" + (r as String).substring(ns.length() + 1) + "_no_avaritia.json").exists() && !stage.recipes.contains(r + "_no_avaritia")
+                }.collect { it + "_no_avaritia" }
+                if (extra) { stage.recipes = stage.recipes + extra; changed = true }
+            }
+            if (changed) write(e[0], e[1])
+        }
+
+        def requires = (blocked - craftable).findAll { !variantPath(it.substring(ns.length() + 1)) }.sort()
+        new File(root, "${ns}.requires_avaritia.txt").setText(requires.join('\n') + '\n', 'UTF-8')
+        logger.lifecycle("gateAvaritia: ${blocked.size()} blocked outputs, ${hidden.size()} hidden research entries, ${requires.size()} items with notice")
+        logger.lifecycle(requires.join('\n'))
+    }
+}
+
+tasks.matching { it.name in ['runData', 'runClientData', 'runServerData'] }.configureEach {
+    finalizedBy 'gateAvaritia'
+}
