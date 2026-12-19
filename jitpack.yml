@@ -1,0 +1,7 @@
+# BUILDS THE JARS JITPACK SERVES TO THE MODS THAT COMPILE AGAINST AE2 THINGS
+jdk:
+  - openjdk25
+# A TAG <modversion>-<loader>-<mcversion> (EXAMPLE 1.0.0-neoforge-26.1.2) IS SERVED AS
+# com.github.Velron-Devs:AE2-Things-NeoForge:<tag>
+install:
+  - ./gradlew publishToMavenLocal -x test
