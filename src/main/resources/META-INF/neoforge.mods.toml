@@ -1,0 +1,37 @@
+modLoader = "javafml"
+loaderVersion = "${loader_version_range}"
+license = "${mod_license}"
+
+[[mods]]
+modId = "${mod_id}"
+version = "${mod_version}"
+displayName = "${mod_named}"
+displayURL = "https://www.curseforge.com/minecraft/mc-mods/ae2-things-forge"
+logoFile = "icon.png"
+credits = "Thanks to ProjectET for the initial Fabric version."
+authors = "${mod_authors}"
+description = '''${mod_description}'''
+
+[[mixins]]
+config = "mixins.ae2things.json"
+
+[[dependencies.${mod_id}]]
+modId = "neoforge"
+type = "required"
+versionRange = "${neo_version_range}"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.${mod_id}]]
+modId = "minecraft"
+type = "required"
+versionRange = "${minecraft_version_range}"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.${mod_id}]]
+modId = "ae2"
+type = "required"
+versionRange = "[${ae2_version},)"
+ordering = "AFTER"
+side = "BOTH"

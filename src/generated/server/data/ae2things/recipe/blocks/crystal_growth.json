@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "a": "ae2:growth_accelerator",
+    "b": "minecraft:hopper",
+    "c": "minecraft:chest",
+    "d": "ae2:fluix_glass_cable"
+  },
+  "pattern": [
+    "aba",
+    "aca",
+    "ada"
+  ],
+  "result": {
+    "id": "ae2things:crystal_growth"
+  }
+}
